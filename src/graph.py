@@ -20,7 +20,9 @@ remains) the graph uses Task 22's startup mode: wait for the human (default), or
 submit automatically and confirm the result. On a detected submission it
 loops back to ``next_job``, which opens the next unapplied job (Tasks 6-7) and
 re-runs ``match``/``fill`` for it — repeating until the jobs-per-run cap is
-reached, no unapplied job remains, the human closes the browser, or a step fails.
+reached (0, the default, means no cap), no unapplied job remains, the human
+closes the browser, or a step fails. A job whose Easy Apply form will not open is
+skipped (``open_form_skip``) so one stubborn job never ends the loop.
 ``cleanup`` then closes the session once. Failure paths skip straight to
 ``cleanup`` (or ``verify`` for a dry run) so the session is always released.
 
@@ -55,6 +57,7 @@ from src.nodes import (
     verify,
 )
 from src.nodes.cleanup_guard import guard_cleanup
+from src.nodes.open_form_skip import skip_failed_open_form
 from src.nodes.self_heal_guard import guard_node
 from src.nodes.submission_guard import guard_submission
 from src.nodes.task_self_heal import guard_task_node
@@ -142,7 +145,12 @@ def build_graph():
     builder.add_node("match", guard_task_node("match", match, reopen="job"))
     # Task 16: the form is clicked only after a resume was selected. A returned
     # form-open failure is retryable through the same-job reopen path.
-    builder.add_node("open_form", guard_task_node("open_form", open_form, reopen="job"))
+    # A job whose form still will not open is skipped (not a run-ending error),
+    # so the Task 8 loop keeps applying to the next job.
+    builder.add_node(
+        "open_form",
+        skip_failed_open_form(guard_task_node("open_form", open_form, reopen="job")),
+    )
     builder.add_node("fill", guard_node("fill", fill, reopen="job"))
     builder.add_node("await_submit", guard_submission(await_submit))
     builder.add_node("next_job", guard_task_node("next_job", next_job, reopen="results"))

@@ -51,16 +51,14 @@ async def open_form(state: ApplyState) -> ApplyState:
         get_reporter(run_id) or print,
         task2,
     )
-    log = [
-        "open_form: "
-        f"job={task2.job_title!r} opened={opened} "
-        f"clicked={task2.easy_apply_clicked}"
-    ]
+    log = [f"open_form: job={task2.job_title!r} opened={opened} clicked={task2.easy_apply_clicked}"]
+    log.extend(f"open_form: dismissed pop-up {popup}" for popup in task2.diverting_popups)
     if task2.notes:
         log.append(f"open_form: {task2.notes}")
-    if task2.safety_reminder_skipped:
-        # The "Job search safety reminder" dialog was closed: skip this job and
-        # exclude its card so next_job opens a different one.
+    if task2.safety_reminder_skipped or task2.diverting_popup_skipped:
+        # The "Job search safety reminder" dialog was closed, or a diverting
+        # pop-up kept blocking the form (Task 34): skip this job and exclude its
+        # card so next_job opens a different one.
         update: ApplyState = {"task2": task2, "status": "skipped", "log": log}
         if task2.job_title.strip():
             from src.tools.linkedin_resume_gate import normalize_title  # lazy
@@ -73,9 +71,7 @@ async def open_form(state: ApplyState) -> ApplyState:
         "log": log,
     }
     if not opened:
-        update["errors"] = [
-            f"open_form: {task2.notes or 'Easy Apply form did not open'}"
-        ]
+        update["errors"] = [f"open_form: {task2.notes or 'Easy Apply form did not open'}"]
     return update
 
 

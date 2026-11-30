@@ -233,3 +233,7 @@ this index.
 | T12-002 | [Task 12](task_12_bugs.md) | Job-context miss prompted before a second read of available evidence | 🟢 Fixed | Uncommitted |
 
 | T31-001 / T31-002 / T31-003 | [Task 31](task_31_bugs.md) | Missed stored answers, unnecessary checkbox prompts, and live verification timing | 🟢 Fixed | Uncommitted |
+
+| T34-001 / T34-002 | [Task 34](task_34_bugs.md) | Rendering Easy Apply dialog taken for a pop-up; icon close logged as "X" | 🟢 Fixed | Uncommitted |
+
+| BUG-130 | [Task 8](task_8_bugs.md) | Easy Apply form that would not open ended the apply loop | 🟢 Fixed | Uncommitted |

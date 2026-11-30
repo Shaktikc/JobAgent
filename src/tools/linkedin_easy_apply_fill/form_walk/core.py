@@ -40,6 +40,7 @@ from src.tools.linkedin_validation.required_controls import unanswered_issues
 from src.tools.linkedin_validation.skip import persist_and_close
 from src.tools.llm_answers import AnswerChooser
 
+from .popups import PopupGuard
 from .readiness import _step_when_ready
 
 # How many steps of a multi-step Easy Apply form to walk before stopping. The
@@ -135,10 +136,17 @@ async def _task4_on_page(
     pending_advance = False
     blocking: list[str] = []
     corrected_steps: dict[str, bool] = {}
+    popups = PopupGuard(page, settings, notify)
 
     emit_step(notify, "Please wait - filling the Easy Apply form...")
 
     for step_index in range(_MAX_FORM_STEPS):
+        # Task 34: a diverting pop-up can cover the form before or between steps.
+        stop = await popups.clear()
+        outcome.diverting_popups = popups.dismissed
+        if stop:
+            outcome.notes = _append_note(outcome.notes, stop)
+            break
         opened, title, fields, step = await read_form(page)
         if not opened:
             if step_index == 0:
@@ -232,7 +240,8 @@ async def _task4_on_page(
                 {"question": "", "message": "The required answer could not be resolved"},
             ]
             outcome.validation = failure(
-                issues, reason=f"answer resolution failed ({type(exc).__name__})",
+                issues,
+                reason=f"answer resolution failed ({type(exc).__name__})",
                 previous=outcome.validation,
             )
             break

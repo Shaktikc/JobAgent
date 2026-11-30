@@ -185,6 +185,11 @@ class Task2Outcome(BaseModel):
     # Clicking Easy Apply showed LinkedIn's "Job search safety reminder" dialog
     # instead of the form; it was closed and the job is skipped.
     safety_reminder_skipped: bool = False
+    # Task 34: diverting pop-ups (e.g. "This job may not be the best fit") that
+    # were dismissed while opening the form, as "<heading> -> <button>"; and
+    # whether one kept coming back so the job was skipped.
+    diverting_popups: list[str] = Field(default_factory=list)
+    diverting_popup_skipped: bool = False
     page_url: str | None = None
     page_title: str | None = None
     screenshot_path: str | None = None

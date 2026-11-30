@@ -40,6 +40,8 @@ class Task4Outcome(BaseModel):
     page_url: str | None = None
     # Task 12: what the per-job context contained (sources/counts, never raw text).
     job_context: JobContextAudit = Field(default_factory=JobContextAudit)
+    # Task 34: diverting pop-ups dismissed during the walk ("<heading> -> <button>").
+    diverting_popups: list[str] = Field(default_factory=list)
     notes: str = ""
     validation: ValidationFailure = Field(default_factory=ValidationFailure)
 
