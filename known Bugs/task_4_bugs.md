@@ -314,3 +314,104 @@ Status: 🟢 Fixed · 🟡 Fixed (superseded) · 🔴 Open · ⚪ Won't fix
 - **Fix:** Wait for a matching visible option, click its nested button when present, and report a fill failure when the suggestion times out.
 - **Status:** 🟢 Fixed
 - **Evidence:** src/tools/forms.py and src/tools/linkedin_easy_apply_fill/field_filling.py. The delayed nested-button fixture in tests/integration/test_fill_form_live/test_rendering.py passed. On November 18 the updated filler selected Sydney on LinkedIn job 4491786845 and Next advanced to page 2 of 3. Uncommitted on base 7ae0ebe.
+
+### BUG-131 — Long form ran out of walk steps on the Submit page, failing the run
+
+- **Symptom:** The 7-page Rest Easy Apply form (job 4492691027) reached its
+  **Submit application** review page, but the run failed with `fill: form did not
+  reach the final step within 10 steps` / `! fill: form did not advance to a new
+  step` and never submitted or moved on to the next job.
+- **Root cause:** Two problems together. (1) LinkedIn's global-nav
+  `0 notifications` heading flickered in and out of the inline apply root, and
+  the step identity included it, so re-reading the same page (`1/7 pages · Apply
+  to Rest` vs `… | 0 notifications`) looked like a new step. Each page used about
+  two walk iterations. (2) The 10-iteration safety cap ran out on the same
+  iteration whose **Review** click opened the Submit page, and the cap branch
+  never checked for Submit. So the terminal step was never reported and
+  auto-submit (Task 22) never took over.
+- **Fix:** New `form_walk/submit_step.py` (`enabled_submit_button`,
+  `submit_step_reached`). The walk always prefers an enabled Submit button: a
+  step that shows one is the terminal step. When the safety cap (raised to 20)
+  is reached, the walk polls for Submit before giving up. `STEP_IDENTITY_JS`
+  leaves notification-count headings out of the step identity. The walk still
+  never clicks Submit itself; auto-submit does.
+- **Status:** 🔴 Open — fix implemented and unit-tested. Live check of reaching Submit is still pending: Rest is now marked Applied, and OFX stops earlier on BUG-133.
+- **Evidence:** `src/tools/linkedin_easy_apply_fill/form_walk/submit_step.py`,
+  `src/tools/linkedin_easy_apply_fill/form_walk/core.py`, `src/tools/forms.py`
+  (`STEP_IDENTITY_JS`); `tests/unit/test_form_walk_submit_step.py` (it fails
+  without the fix and passes with it; the full unit suite passes);
+  live check script `scripts/verify_submit_step_linkedin.py`; crash log
+  `data/crash_logs/20261130-085304-782268-3fc9b4b4/run.log`. Uncommitted on
+  base `e42bf70`.
+
+### BUG-132 — Next click opened "Save this application?" and the OFX form stopped advancing
+
+- **Symptom:** On the 9-page OFX Easy Apply form (job 4493497153) the walk
+  selected the listed resume on page 2/9 and clicked **Next**. The step stayed on
+  2/9, a retry also failed, and the run ended with `fill: form did not advance
+  to a new step; stopping before Submit`.
+- **Root cause (confirmed live):** The browser window is 707 px tall. The Next
+  button's rect was `[948, 664, 54, 48]`, so its bottom (712 px) is cut off
+  below the visible `<dialog>`, and `elementFromPoint` at its centre returned
+  the **dialog itself**, not the button. browser-use clicks at those
+  coordinates, so the click landed on the dialog edge. LinkedIn treats that as
+  "close the form" and opens **Save this application?** (Dismiss / Discard /
+  Save). That prompt then covered Next, so every later mouse click failed too.
+  The resume click was not the cause: a live probe showed it hits its radio
+  label with no prompt.
+- **Fix:** New `src/tools/linkedin_form_click.py` (`click_form_button`). It
+  first closes a **Save this application?** prompt via its own **Dismiss** (✕)
+  only, never Discard or Save. It then scrolls the button into view and
+  hit-tests its centre. It mouse-clicks only when the button really is on top,
+  and otherwise calls the button's DOM `click()`. Used for the walk's
+  Next/Review click (`form_walk/core.py`), the Next retry
+  (`linkedin_validation/navigation.py`) and Task 22's Submit click
+  (`linkedin_auto_submit.py`, which had the same clipping risk). A step that is
+  still stuck now gets a mouse retry, then a DOM retry. Each retry logs a
+  diagnosis (`linkedin_validation/next_click.py`: covered-by element,
+  disabled, off-screen, step errors).
+- **Status:** 🟢 Fixed
+- **Evidence:** crash log
+  `data/crash_logs/20261130-090812-984951-d30f10c4/run.log`. The live
+  diagnosis logged `the Next button is covered by dialog … "Save this
+  application? …"`, and the probe showed `topAtCenter: DIALOG` for the Next
+  rect. After the fix, the live OFX walk advanced pages 1→2→3→4→5→6 of 9, each
+  on the **first** click, with no retries and no Save prompt
+  (`data/debug/verify-ofx3.log`, `verify-ofx4.log`). Tests:
+  `tests/unit/test_next_click_retry.py` (clipped button → DOM click, visible
+  button → mouse click, Save prompt dismissed first, stuck step → mouse then
+  DOM retry plus diagnosis); the full unit suite passes. The Chromium fixture
+  test `test_classic.py::test_task4_fills_form_and_prefers_listed_resume`
+  also fails on committed `e42bf70`, so it predates this change. Uncommitted.
+
+### BUG-133 — OFX salary answer "120,000" rejected as "Invalid input"; correction cannot fix it
+
+- **Symptom:** On OFX page 6/9, "What are your salary expectations? (Excluding
+  bonuses and superannuation)*" is a 20-character text box. LinkedIn rejects
+  the stored answer `120,000` with only "Invalid input". The Task 20/25
+  correction re-enters it (`number_to_text` conversion `not_possible`), the
+  step stays blocked, and the job is skipped to the invalid-input journal.
+- **Root cause:** The stored answer is a formatted number with a thousands
+  separator. The field is `type=text` with no numeric metadata, and the
+  question has no unit ("years", "how many …"). So `numeric_field()` was False,
+  the Task 25 conversion took the `number_to_text` path, found no unit, and gave
+  up. `corrected_value()` then returned `120,000` unchanged, so the same rejected
+  value was re-entered. (That the field wants digits only is still inferred,
+  because LinkedIn says only "Invalid input".)
+- **Fix:** New `src/tools/linkedin_validation/digit_grouping.py`
+  (`ungrouped_number`). After a visible rejection, `conversion_value()` first
+  tries the plain-digit form of a single formatted number: it drops
+  unambiguous thousands commas and a leading currency symbol/code
+  (`120,000` / `$120,000` / `AUD 120,000` → `120000`). The live field
+  constraints still apply. Ranges, `120k`, words and trailing units are left to
+  the other repairs. `plan_conversion()` records this as `text_to_number`.
+- **Status:** 🔴 Open — fix implemented and unit-tested; the live OFX re-check is
+  pending (the first attempt could not start because another browser held the
+  JobAgent profile).
+- **Evidence:** before: live check `data/debug/verify-ofx5.log` (`msg: 'Invalid
+  input 7/20'`, `direction='number_to_text', outcome='not_possible'`);
+  `data/answers.json` key `what base salary would you accept for this role`.
+  Fix: `src/tools/linkedin_validation/digit_grouping.py`,
+  `type_conversion.py`, `conversion_flow.py`. Test:
+  `tests/unit/test_digit_grouping_conversion.py` (fails without the fix, passes
+  with it); the full unit suite and ruff pass. Uncommitted.

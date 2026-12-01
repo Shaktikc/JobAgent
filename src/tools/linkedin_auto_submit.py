@@ -16,6 +16,7 @@ from src.tools.linkedin_apply_loop import _dismiss_confirmation, _read_state
 from src.tools.linkedin_easy_apply_fill.checkbox_groups import group_counts, group_key
 from src.tools.linkedin_easy_apply_fill.field_filling import _control_already_answered
 from src.tools.linkedin_easy_apply_fill.form_queries import read_form, read_form_buttons
+from src.tools.linkedin_form_click import click_form_button
 from src.tools.linkedin_status_overlay import emit_step
 from src.tools.linkedin_submission import submission_detected
 from src.tools.linkedin_submission_evidence import capture_submission_failure
@@ -139,7 +140,8 @@ async def _submit_on_page(
         notify("Task 22: submitting this completed application automatically.")
         emit_step(notify, "Submitting application - waiting for LinkedIn's confirmation...")
         outcome.submission_attempted = True
-        await asyncio.wait_for(element.click(), _READ_TIMEOUT)
+        # Hit-tested: a cut-off footer must not turn Submit into "close the form" (BUG-132).
+        await asyncio.wait_for(click_form_button(element), _READ_TIMEOUT)
         deadline = time.monotonic() + settings.session.auto_submit_timeout_seconds
         while True:
             current = await _read_state(page, title, company)

@@ -2,6 +2,7 @@
 
 from src.state.type_conversion import TypeConversionAttempt
 from src.tools.browser import _loads
+from src.tools.linkedin_validation.digit_grouping import ungrouped_number
 from src.tools.linkedin_validation.type_conversion import conversion_value, numeric_field
 
 _LIVE_CONSTRAINTS = """(value) => {
@@ -20,7 +21,11 @@ _LIVE_CONSTRAINTS = """(value) => {
 def plan_conversion(field, source, outcome):
     audit = TypeConversionAttempt(
         question=field.get("question") or "",
-        direction="text_to_number" if numeric_field(field, source) else "number_to_text",
+        direction=(
+            "text_to_number"
+            if numeric_field(field, source) or ungrouped_number(source) is not None
+            else "number_to_text"
+        ),
     )
     outcome.validation.type_conversion_attempts.append(audit)
     return conversion_value(field, source), audit

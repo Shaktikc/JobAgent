@@ -237,3 +237,9 @@ this index.
 | T34-001 / T34-002 | [Task 34](task_34_bugs.md) | Rendering Easy Apply dialog taken for a pop-up; icon close logged as "X" | 🟢 Fixed | Uncommitted |
 
 | BUG-130 | [Task 8](task_8_bugs.md) | Easy Apply form that would not open ended the apply loop | 🟢 Fixed | Uncommitted |
+
+| BUG-131 | [Task 4](task_4_bugs.md) | Long form ran out of walk steps on the Submit page; run failed instead of submitting | 🔴 Open (live check pending) | Uncommitted |
+
+| BUG-132 | [Task 4](task_4_bugs.md) | Cut-off Next click hit the dialog edge → "Save this application?" blocked the form | 🟢 Fixed | Uncommitted |
+
+| BUG-133 | [Task 4](task_4_bugs.md) | Salary "120,000" rejected as "Invalid input" on OFX; now re-entered as "120000" | 🔴 Open (live check pending) | Uncommitted |

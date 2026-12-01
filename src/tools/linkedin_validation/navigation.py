@@ -5,12 +5,19 @@ import time
 
 from src.tools.browser import _marker_element
 from src.tools.forms import pick_next_button
+from src.tools.linkedin_form_click import click_form_button
 from src.tools.linkedin_status_overlay import emit_step
 from src.tools.linkedin_validation.conversion_flow import finish_conversions, has_conversion
 from src.tools.linkedin_validation.correction import correct_rejections, failure
 from src.tools.linkedin_validation.detection import read_rejections
+from src.tools.linkedin_validation.next_click import diagnose_next
 from src.tools.linkedin_validation.required_answers import AnswerAttempts, recover_required
 from src.tools.linkedin_validation.required_controls import is_missing_issue, unanswered_issues
+
+# Extra Next clicks on a step that did not advance and shows no validation error:
+# first a fresh mouse click, then a DOM click that no covering element can
+# intercept (BUG-132).
+_NEXT_RETRIES = ("mouse", "dom")
 
 
 async def _finish_advance(
@@ -53,34 +60,45 @@ async def _finish_advance(
             snapshot = await read(page)
         return snapshot, []
 
-    async def click_next():
+    async def next_element():
         button = pick_next_button(await buttons(page))
-        element = (
-            await _marker_element(page, "data-autojob-btn", button["marker"])
-            if button is not None
-            else None
-        )
+        if button is None:
+            return None
+        return await _marker_element(page, "data-autojob-btn", button["marker"])
+
+    async def click_next(dom_click=False):
+        element = await next_element()
         if element is None:
             return False
         await blur(page)
-        await element.evaluate("() => this.scrollIntoView({block:'center'})")
-        await element.click()
+        await click_form_button(element, dom_click=dom_click)
         if settings.session.post_click_wait_seconds:
             await asyncio.sleep(settings.session.post_click_wait_seconds)
         return True
 
-    generic_retry_used = False
+    async def report_stuck():
+        element = await next_element()
+        why = await diagnose_next(element) if element is not None else "no enabled Next button"
+        notify(f"Task 4: Next still did not advance after {len(_NEXT_RETRIES)} retries"
+               + (f" - {why}" if why else " - no covering element or step error was found"))
+
+    next_retries = 0
     while unchanged(current):
         current, issues = await poll(current, stop_on_rejection=True)
         if not unchanged(current):
             return current
         issues = issues or unanswered_issues(current[2])
         if not issues:
-            if generic_retry_used:
+            if next_retries >= len(_NEXT_RETRIES):
+                await report_stuck()
                 return current
-            generic_retry_used = True
-            notify("Task 4: Next did not advance; retrying once with a fresh button handle.")
-            if not await click_next():
+            mode = _NEXT_RETRIES[next_retries]
+            next_retries += 1
+            stuck = await next_element()
+            why = await diagnose_next(stuck) if stuck is not None else ""
+            notify(f"Task 4: Next did not advance; retrying with a fresh {mode} click "
+                   f"({next_retries}/{len(_NEXT_RETRIES)})" + (f" - {why}." if why else "."))
+            if not await click_next(dom_click=mode == "dom"):
                 return current
             current = await read(page)
             continue  # The retry may be the first click to trigger field validation.

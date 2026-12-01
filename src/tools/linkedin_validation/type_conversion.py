@@ -3,6 +3,7 @@
 import re
 
 from src.tools.linkedin_validation.constraints import _number, _within_constraints
+from src.tools.linkedin_validation.digit_grouping import ungrouped_number
 
 _UNITS = re.compile(r"\b(years?|months?|weeks?|days?|hours?|minutes?|seconds?)\b", re.I)
 _FACT = re.compile(
@@ -53,6 +54,13 @@ def conversion_value(field: dict, answer: str) -> str | None:
     if field.get("type", "text") not in {"input", "text", "number", "textarea", "search"}:
         return None
     source = str(answer).strip()
+    # Try the plain-digit form first: "120,000" -> "120000" (BUG-133).
+    plain = ungrouped_number(source)
+    if plain is not None:
+        try:
+            return plain if _within_constraints(field, plain, True) else None
+        except (TypeError, ValueError, OverflowError):
+            return None
     question = field.get("question") or ""
     numeric = numeric_field(field, source)
     if numeric:

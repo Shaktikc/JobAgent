@@ -197,7 +197,11 @@ STEP_IDENTITY_JS = r"""const stepIdentity = (modal) => {
     const progress = progressMatch ? progressMatch[0] : '';
     const headings = Array.from(modal.querySelectorAll('h1, h2, h3, h4'))
       .filter((h) => h.getClientRects().length)
-      .map((h) => norm(h.innerText)).filter(Boolean).join(' | ');
+      .map((h) => norm(h.innerText)).filter(Boolean)
+      // LinkedIn's global nav "0 notifications" heading flickers in and out of
+      // the inline apply root; it must not make one page look like two steps.
+      .filter((h) => !/^(?:\(\d+\)\s*)?(?:\d+\s+)?(?:new\s+)?notifications?$/i.test(h))
+      .join(' | ');
     let hash = 0;
     // Controls/questions already distinguish fillable steps in _form_signature.
     // Hash only fieldless review content: arbitrary server errors on a fillable

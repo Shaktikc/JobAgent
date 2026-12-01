@@ -25,6 +25,7 @@ from src.tools.linkedin_easy_apply_fill.step_state import (
     _blocking_questions,
     _form_signature,
 )
+from src.tools.linkedin_form_click import click_form_button
 from src.tools.linkedin_status_overlay import emit_step
 from src.tools.linkedin_validation.conversion_flow import finish_conversions
 from src.tools.linkedin_validation.correction import (
@@ -42,11 +43,14 @@ from src.tools.llm_answers import AnswerChooser
 
 from .popups import PopupGuard
 from .readiness import _step_when_ready
+from .submit_step import enabled_submit_button, submit_step_reached
 
 # How many steps of a multi-step Easy Apply form to walk before stopping. The
 # form is dynamic, so this is only a safety cap: the walk stops as soon as there
-# is no Next button or the step stops changing.
-_MAX_FORM_STEPS = 10
+# is no Next button or the step stops changing. Long forms (7+ pages) can use
+# more than one iteration per page, so the cap is generous; reaching it still
+# checks for the Submit step before giving up (BUG-131).
+_MAX_FORM_STEPS = 20
 
 
 async def _blur_active(page) -> None:
@@ -305,12 +309,18 @@ async def _task4_on_page(
                 continue
             buttons = await read_form_buttons(page)
             button = pick_next_button(buttons)
+        if enabled_submit_button(buttons) is not None:
+            # Always prefer Submit: a step showing an enabled Submit button is
+            # the terminal step, so hand off to auto-submit (BUG-131).
+            button = None
         if button is None:
             # No enabled Next/Continue on this step. Say *why* we stopped: a
             # disabled navigation button usually means a required answer is
             # missing, otherwise this is the terminal step (only Submit remains).
             blocking = _blocking_questions(records)
-            if any(looks_like_next(b.get("text", "")) for b in buttons):
+            if enabled_submit_button(buttons) is None and any(
+                looks_like_next(b.get("text", "")) for b in buttons
+            ):
                 outcome.notes = _append_note(
                     outcome.notes, _blocked_note("the only navigation button is disabled", blocking)
                 )
@@ -336,18 +346,31 @@ async def _task4_on_page(
         notify(f"Task 4: advancing form step via {button.get('text')!r}.")
         emit_step(notify, f"Please wait - moving on via {button.get('text')!r}...")
         await _blur_active(page)
-        await _safe(element.click())
+        # Hit-tested click: a footer cut off in a short window would otherwise
+        # take the click as "close the form" (BUG-132).
+        await _safe(click_form_button(element))
         pending_advance = True
         if settings.session.post_click_wait_seconds:
             await asyncio.sleep(settings.session.post_click_wait_seconds)
         await _pace(settings)
     else:
-        # The safety cap was reached without a clear advance/terminal stop: name
-        # it instead of ending silently with only "no resume control" (BUG-056).
-        outcome.notes = _append_note(
-            outcome.notes,
-            f"form did not reach the final step within {_MAX_FORM_STEPS} steps",
-        )
+        # The safety cap was reached. The last click may have landed on the
+        # Submit step: look for Submit before giving up (BUG-131).
+        if not outcome.validation.issues and await submit_step_reached(
+            page, settings.session.easy_apply_timeout_seconds if pending_advance else 0.0
+        ):
+            outcome.reached_terminal_step = True
+            outcome.notes = _append_note(
+                outcome.notes, "reached the last step (only Submit remains)"
+            )
+            emit_step(notify, "Application ready at the final review step.")
+        else:
+            # Name the stop instead of ending silently with only "no resume
+            # control" (BUG-056).
+            outcome.notes = _append_note(
+                outcome.notes,
+                f"form did not reach the final step within {_MAX_FORM_STEPS} steps",
+            )
 
     if outcome.validation.issues:
         finish_conversions(outcome.validation)
