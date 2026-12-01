@@ -106,6 +106,63 @@ JobAgent splits the work:
   **Applied** and paginating when a page is exhausted.
 - 🧪 Runs end-to-end in **dry-run** mode with no browser and no network.
 
+## What's new
+
+### New features
+
+- **Job-specific answers with a second read (Task 12).** Free-text questions
+  about the role or employer ("Why are you interested in this role?") are
+  answered from the current job description and the selected resume. If the
+  first answer fails its evidence check, the model re-reads both sources once
+  before asking you, and the reason for the first rejection is kept.
+- **Session AI usage in the browser (Task 30).** The status panel shows jobs
+  scanned, applications submitted, tokens used, and the estimated USD cost for
+  the current session. See [Session AI usage](#session-ai-usage-task-30).
+- **A second look before asking you (Task 31).** Before the in-browser banner
+  opens, the agent checks `data/answers.json` for an exact match and, if
+  needed, asks the answer model to re-read the store once. You are asked only
+  when both attempts find nothing.
+- **Company blacklist (Task 32).** Postings from companies you list are skipped
+  before resume matching or Easy Apply. See
+  [Blacklisted companies](#blacklisted-companies).
+- **Crash logs (Task 33).** Every crash writes a redacted bundle (report,
+  traceback, state, run log, page evidence) to `data/crash_logs/`, and every run
+  keeps a timestamped terminal log. See [Crash logs](#crash-logs).
+- **Diverting pop-ups are dismissed (Task 34).** When LinkedIn shows a pop-up
+  that pulls the agent away from the current application, such as "This job may
+  not be the best fit", the agent clicks **Continue applying** or closes it,
+  reopens Easy Apply for the same job if needed, and keeps filling. It never
+  clicks **Explore more jobs** or a suggested job.
+- **"Job search safety reminder" no longer stalls the run.** The agent closes
+  the reminder and skips that job.
+- **The apply loop keeps going.** A job whose Easy Apply form will not open, or
+  that finishes without the selected resume attached, is skipped and the scan
+  moves on to the next job instead of ending the run.
+- **Safer Next/Submit clicks.** Before clicking, the agent closes a
+  "Save this application?" prompt with its own Dismiss control, scrolls the
+  button into view, and checks that nothing covers it.
+- **Formatted numbers are retried as plain digits.** When LinkedIn rejects an
+  answer such as `120,000` as invalid, the agent re-enters it as `120000`.
+
+### Bugs fixed
+
+| ID | What went wrong | Fix | Status |
+| --- | --- | --- | --- |
+| BUG-127 | A city suggestion was counted as filled before it was selected, so the contact step never advanced | Wait for the matching suggestion and click it; report a fill failure on timeout | 🟢 Fixed |
+| BUG-128 | A missing résumé attachment ended the whole job scan | Treat it as a per-job skip and continue with the next job | 🟢 Fixed |
+| BUG-129 | "Job search safety reminder" after Easy Apply stalled the run | Close the reminder with its ✕ and skip the job | 🟢 Fixed (live re-check pending) |
+| BUG-130 | An Easy Apply form that would not open ended the apply loop | Skip the job and continue at the next one; session-level failures still stop the run | 🟢 Fixed |
+| BUG-132 | A Next click at the dialog edge opened "Save this application?" and blocked the form | Dismiss the prompt, scroll the button into view, and hit-test it before clicking | 🟢 Fixed |
+| T12-001, T12-002 | A job-context answer's rejection was lost, and the human was asked before a second read of the sources | Record the rejection before prompting; allow one tracked re-read of the resume and job description | 🟢 Fixed |
+| T30-001 – T30-004 | Session metrics could target a stale page, and the fallback pricing file was ignored by Git | Rebind the metrics publisher with the page; un-ignore `data/model_pricing.json` | 🟢 Fixed |
+| T31-001 – T31-003 | Answers already in the store, and explicit "no" answers to single checkboxes, still reached the banner | One bounded second look on both fill paths; recognise negative single-checkbox answers | 🟢 Fixed |
+| T34-001, T34-002 | The Easy Apply form itself was mistaken for a pop-up and closed; close actions were logged as "X" | Recognise "Apply to …" dialogs as the form; log the control's `aria-label` | 🟢 Fixed |
+| BUG-131 | A long form ran out of walk steps on the Submit page | Always prefer an enabled Submit button; raise the step cap to 20 | 🔴 Open (fix in place, live check pending) |
+| BUG-133 | A salary of `120,000` was rejected as "Invalid input" | Retry a rejected formatted number as plain digits | 🔴 Open (fix in place, live check pending) |
+
+Every bug, with its root cause and evidence, is tracked in the
+[bug log](known%20Bugs/bug_log.md).
+
 ## How it works
 
 ```
@@ -135,7 +192,9 @@ START → ingest → browse → match → fill → await_submit → next_job →
    its evidence check. Before asking you, an unresolved store lookup checks the
    exact normalized question and, if needed, asks the configured answer model
    to re-read the current store once. You see a banner if the question stays unresolved.
-   The agent attaches the resume and advances multi-step forms.
+   The agent attaches the resume and advances multi-step forms. A pop-up that
+   diverts from the current application is dismissed, and filling continues for
+   the same job.
 5. **Submit** — before the browser launches (after the date-range question), you
    choose **manual** (default) or **automatic** submission for the whole run;
    `--submission-mode manual|auto` skips the question. In manual mode the browser
@@ -439,6 +498,29 @@ AUTOJOB_CRASH_LOG_MAX_BUNDLES=0       # >0 keeps only the newest N bundles
 AUTOJOB_CRASH_LOG_MAX_DAYS=0          # >0 prunes bundles older than N days
 ```
 
+## Session AI usage (Task 30)
+
+The bottom-left status panel labels its metrics **Current session info** and shows
+only total scanned, submitted, tokens used, and estimated USD cost. Calls spent on
+skipped, discarded, or failed applications remain included. Confirmed submissions
+capture a snapshot internally; the browser displays the live session totals only.
+Missing usage is marked `(partial)` and missing usage or pricing makes cost unknown.
+
+Prices are fetched once from https://openrouter.ai/api/v1/models, then fall back to
+`data/model_pricing.json`. Edit that file with public USD prices per million tokens;
+`null` means unknown and zero means free. Cached input uses the cached rate when
+available, otherwise the standard input rate. These are estimates, not an invoice.
+Repair subprocess JSON usage is included when reported; unreported usage is excluded
+from the totals. The runtime currently supports one active agent session.
+
+Task 30 also shows **Scanned** and **Submitted** counts beside the session usage.
+Scanned counts distinct jobs the agent attempts to open for evaluation, including
+later skips, discards, and failures, but excluding cards already marked Applied.
+Submitted counts only confirmed submissions, once per job. Stable LinkedIn job IDs
+prevent duplicate counts on repeated scans; when unavailable, the fallback uses the
+results URL and card key. Both counts are frozen with the submission snapshot and
+reset at the next session. Token totals remain session totals, not per-job charges.
+
 ## Project layout
 
 ```
@@ -504,27 +586,3 @@ session.
 
 The `autojob` command remains available as an alias. Existing `AUTOJOB_*`
 settings remain supported.
-
-
-### Session AI usage (Task 30)
-
-The bottom-left status panel labels its metrics **Current session info** and shows
-only total scanned, submitted, tokens used, and estimated USD cost. Calls spent on
-skipped, discarded, or failed applications remain included. Confirmed submissions
-capture a snapshot internally; the browser displays the live session totals only.
-Missing usage is marked `(partial)` and missing usage or pricing makes cost unknown.
-
-Prices are fetched once from https://openrouter.ai/api/v1/models, then fall back to
-`data/model_pricing.json`. Edit that file with public USD prices per million tokens;
-`null` means unknown and zero means free. Cached input uses the cached rate when
-available, otherwise the standard input rate. These are estimates, not an invoice.
-Repair subprocess JSON usage is included when reported; unreported usage is excluded
-from the totals. The runtime currently supports one active agent session.
-
-Task 30 also shows **Scanned** and **Submitted** counts beside the session usage.
-Scanned counts distinct jobs the agent attempts to open for evaluation, including
-later skips, discards, and failures, but excluding cards already marked Applied.
-Submitted counts only confirmed submissions, once per job. Stable LinkedIn job IDs
-prevent duplicate counts on repeated scans; when unavailable, the fallback uses the
-results URL and card key. Both counts are frozen with the submission snapshot and
-reset at the next session. Token totals remain session totals, not per-job charges.
