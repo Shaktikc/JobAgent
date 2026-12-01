@@ -1,6 +1,6 @@
 # Task 32 — Skip jobs from blacklisted companies
 
-**Status:** 🟡 In progress
+**Status:** ✅ Done
 
 **Goal:** Let the user list companies they don't want to apply to. AutoJobApply
 skips every LinkedIn posting from those companies and continues to the next

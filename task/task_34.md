@@ -1,6 +1,6 @@
 # Task 34 — Dismiss diverting pop-ups and keep applying to the current job
 
-**Status:** 🟡 In progress
+**Status:** ✅ Done
 
 
 **Goal**

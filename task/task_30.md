@@ -1,6 +1,6 @@
 # Task 30 — Show total AI token usage and cost in the browser up to Easy Apply submission
 
-**Status:** 🟡 In progress
+**Status:** ✅ Done
 
 **Goal:** Track every LLM call the agent makes during the run and show the
 cumulative **session** total token count and monetary cost in the browser. The
