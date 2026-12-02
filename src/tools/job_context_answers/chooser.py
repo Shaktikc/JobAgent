@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from src.configuration import LLMSettings, Settings
+from src.llm_model_routing import job_context_llm_settings
 from src.state import JobAnswerContext
 from src.tools.answers import normalize_question
+from src.tools.job_context_answers.best_answer import write_best_answer
 from src.tools.job_context_answers.filters import (
     is_choice_control,
     is_free_text_field,
@@ -16,9 +18,11 @@ from src.tools.job_context_answers.prompt import (
     parse_context_reply,
 )
 from src.tools.job_context_answers.second_look import reread_context
+from src.tools.job_context_answers.stored_answers_source import with_stored_answers
 from src.tools.job_context_answers.validation import validate_context_decision
 from src.tools.llm_answer_reasoning import build_reasoning_answer_chooser
 from src.tools.llm_answers import AnswerChooser, QuestionDecision, build_answer_chooser
+from src.tools.salary_range_choice import SalaryRangeChooser, salary_range_decision
 from src.tools.token_usage.runtime import tracked_completion
 
 
@@ -82,13 +86,36 @@ class JobContextChooser:
             )
         return validate_context_decision(decision, self._context, field_type, options)
 
+    async def best_answer(
+        self, question: str, field_type: str, options: list[str]
+    ) -> QuestionDecision:
+        """Task 35: the LLM's best answer when no grounded answer exists."""
+        if not looks_job_specific(question, field_type):
+            return QuestionDecision(question=question)
+        if not self._context.has_job_description:
+            return QuestionDecision(
+                question=question, job_specific=True,
+                rationale="no job description for a best answer",
+            )
+        try:
+            return await write_best_answer(
+                self._client_or_create(), self._settings, question, field_type, self._context
+            )
+        except Exception as exc:  # noqa: BLE001 - a bad call leaves it to Task 5
+            return QuestionDecision(
+                question=question, job_specific=True,
+                rationale=f"the best-answer LLM call failed: {type(exc).__name__}",
+            )
+
 
 class ContextAwareAnswerChooser:
     """Route each question to the human answer store or the job context.
 
-    Precedence (Task 12.3): exact human-confirmed answer → likely job-specific
-    free-text question → store chooser → context fallback for other free-text
-    questions → unknown for Task 5.
+    Precedence (Task 12.3): Task 36 salary-range choice (stored salary + $10k)
+    → exact human-confirmed answer → likely job-specific free-text question →
+    store chooser → context fallback for other free-text questions → unknown for
+    Task 5. The salary rule steps aside when the exact stored answer already
+    names one of the options.
     """
 
     def __init__(
@@ -98,6 +125,8 @@ class ContextAwareAnswerChooser:
         answers: dict[str, str],
         store_chooser: AnswerChooser | None = None,
     ) -> None:
+        # Task 35: the applicant's relevant stored answers are a third source.
+        context = with_stored_answers(context, answers)
         self._context = context
         self._answers = answers
         self._store = store_chooser
@@ -135,6 +164,27 @@ class ContextAwareAnswerChooser:
         decision.second_look = True
         return decision
 
+    async def best_answer(
+        self, question: str, field_type: str, options: list[str]
+    ) -> QuestionDecision | None:
+        """Task 35: last automatic attempt for a motivation / fit question.
+
+        Returns ``None`` when the question is out of scope (not a free-text
+        motivation / fit question) or the context chooser cannot write one.
+        """
+        if not looks_job_specific(question, field_type):
+            return None
+        best = getattr(self._context_chooser, "best_answer", None)
+        if best is None:
+            return None
+        try:
+            return await best(question, field_type, options)
+        except Exception as exc:  # noqa: BLE001 - Task 5 is the safe fallback
+            return QuestionDecision(
+                question=question, job_specific=True,
+                rationale=f"the best-answer chooser failed: {type(exc).__name__}",
+            )
+
     async def _context_decision(
         self, question: str, field_type: str, options: list[str], *, second_look: bool = False
     ) -> QuestionDecision:
@@ -163,6 +213,9 @@ class ContextAwareAnswerChooser:
     async def __call__(
         self, question: str, field_type: str, options: list[str]
     ) -> QuestionDecision:
+        salary = salary_range_decision(question, options, self._answers)
+        if salary is not None:
+            return salary  # Task 36: deterministic, no LLM call
         exact = self._exact(question)
         if exact is not None:
             return exact  # the human's answer always wins
@@ -197,26 +250,34 @@ def build_context_answer_chooser(
     store_chooser: AnswerChooser | None = None,
 ) -> ContextAwareAnswerChooser | None:
     """Return the context-aware chooser, or ``None`` when no model is configured."""
-    if not settings.llm.configured:
+    llm = job_context_llm_settings(settings)
+    if not llm.configured:
         return None
     store_chooser = (
         store_chooser
         or build_reasoning_answer_chooser(settings, answers)
         or build_answer_chooser(settings, answers)
     )
-    return ContextAwareAnswerChooser(context, settings.llm, answers, store_chooser)
+    return ContextAwareAnswerChooser(context, llm, answers, store_chooser)
 
 
 def build_fill_chooser(
     settings: Settings, answers: dict[str, str], context: JobAnswerContext | None
 ) -> AnswerChooser | None:
-    """Build the chooser Task 4 uses, wrapping the store chooser when possible."""
+    """Build the chooser Task 4 uses, wrapping the store chooser when possible.
+
+    The context-aware chooser runs Task 36's salary-range rule itself; otherwise
+    the store chooser (or no chooser, with no model configured) is wrapped in
+    :class:`SalaryRangeChooser` so the rule still runs without any LLM.
+    """
     store_chooser = build_reasoning_answer_chooser(settings, answers) or build_answer_chooser(
         settings, answers
     )
-    if context is None:
-        return store_chooser
-    return build_context_answer_chooser(settings, answers, context, store_chooser) or store_chooser
+    if context is not None:
+        chooser = build_context_answer_chooser(settings, answers, context, store_chooser)
+        if chooser is not None:
+            return chooser
+    return SalaryRangeChooser(store_chooser, answers)
 
 
 __all__ = [

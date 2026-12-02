@@ -13,7 +13,8 @@ sources, recorded with its evidence, and validated before it is filled.
 
 The existing answer path stays in place: human-confirmed answers in
 `data/answers.json` always win, normal questions are still answered by the
-Task 4.1/10 store chooser (match or derive), and a question neither source can
+Task 4.1/10 store chooser (match or derive), and (except for Task 35's
+motivation / fit best answer) a question neither source can
 ground is still deferred to **Task 5** for the human. The application is **never**
 submitted by this task.
 
@@ -81,6 +82,16 @@ submitted by this task.
       questions whose wording did not match the deterministic prefilter.
    e. **Otherwise defer to Task 5.** If neither source can ground an answer, leave
       the question unknown. Never guess.
+      **Exception (Task 35):** a required free-text **motivation / fit** question
+      (for example "What motivated you to apply to <company>, and how do your
+      skills and experience align with the role and our firm values?") is never
+      left blank. When no grounded answer survives validation, the LLM writes its
+      **best answer** from the job description, selected resume, and the
+      applicant's relevant stored answers. That answer passes a light safety check
+      (names the company, no unsupported numbers, no placeholders, length cap) and
+      is filled before Task 5. Only if that also fails does the question go to
+      Task 5. Factual questions and choice controls are never best-guessed. See
+      [Task 35](task_35.md).
 4. Ask the job-context LLM with this information:
    - the question label, field type, and allowed options (if any);
    - the current job title, company, location, and description body;
@@ -162,7 +173,9 @@ submitted by this task.
 - An exact human-confirmed `answers.json` entry still wins and is never
   overwritten.
 - A job-specific question that cannot be grounded goes to **Task 5** rather than
-  being guessed or answered from a stale similar store entry.
+  being guessed or answered from a stale similar store entry. **Exception
+  (Task 35):** a free-text motivation / fit question first gets the LLM's
+  validated best answer and goes to Task 5 only if that also fails.
 - Choice controls are never filled with prose.
 - `answers.json` and `derived_answers.json` are unchanged by this task; generated
   answers live only in the run state/log.
@@ -383,6 +396,10 @@ human answer or a valid store answer with stale job-specific prose.
    4. If the store chooser is unknown and the control is free-text, call the
       context chooser as the fallback.
    5. If still unknown, return unknown for Task 5.
+
+   **Exception (Task 35):** after steps 2 and 5 (and Task 31's second look) leave
+   a free-text motivation / fit question unknown, `AnswerAttempts` makes one
+   best-answer attempt before Task 5. See [Task 35](task_35.md).
 3. On any validation failure, return "unknown" (Task 5) rather than filling a
    rejected answer, and record the rejection reason for the log.
 4. On success, record the decision on the `FormField` (`answer_source`,
@@ -437,7 +454,9 @@ description end to end.
   selected resume (verified in the browser).
 - A normal question is still answered by the store or Task 5 exactly as before.
 - A question the context cannot ground still pauses for the human (Task 5) and
-  is saved to `answers.json` as usual.
+  is saved to `answers.json` as usual. **Exception (Task 35):** a free-text
+  motivation / fit question is filled with the LLM's validated best answer
+  instead, and pauses for the human only if that also fails.
 - Task 9's panel shows the `LLM:` line with the context source for a generated
   answer.
 - The application is **not** submitted.

@@ -20,6 +20,8 @@ async def test_required_answer_attempts_are_saved_before_the_form_closes(tmp_pat
                 "automatic_attempted": True,
                 "second_attempted": True,
                 "second_attempt_found": False,
+                "best_answer_attempted": False,
+                "best_answer_found": False,
                 "human_prompted": True,
                 "failure": "human skipped",
             }

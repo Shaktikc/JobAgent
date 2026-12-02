@@ -115,6 +115,26 @@ JobAgent splits the work:
   answered from the current job description and the selected resume. If the
   first answer fails its evidence check, the model re-reads both sources once
   before asking you, and the reason for the first rejection is kept.
+- **Motivation / fit questions are always answered (Task 35).** Required
+  free-text questions such as "What motivated you to apply to <company>, and how
+  do your skills and experience align with the role and our firm values?" are
+  answered from the current job description, your selected resume, and your own
+  relevant stored answers ("About me", summary, cover letter, earlier motivation
+  answers). If no grounded answer survives the evidence checks, the LLM writes
+  its best answer instead of asking you. That answer must name the current
+  company, include no numbers missing from your sources, and use no placeholders.
+  The status panel labels it `best answer from …`. Factual questions (salary,
+  notice period, location, visa, years of experience) and choice controls are
+  never best-guessed. When `AUTOJOB_LLM_MODEL` is unset, this path uses the
+  answers model (startup log: `task12/35=<model>`).
+- **Salary-range dropdowns use your stored salary + $10k (Task 36).** When a
+  salary question offers ranges (`$100,000 - $120,000`, `$120,000 - $140,000`,
+  …, `$175,000+`), the agent takes your stored salary from `data/answers.json`
+  (for example `what base salary would you accept for this role: 120,000`),
+  adds $10,000, and picks the range that contains the result (130,000 →
+  `$120,000 - $140,000`). No LLM call is needed. A result on a shared boundary
+  picks the higher range; one outside every range picks the nearest. Free-text
+  salary fields work as before, and the chosen range is never saved back.
 - **Session AI usage in the browser (Task 30).** The status panel shows jobs
   scanned, applications submitted, tokens used, and the estimated USD cost for
   the current session. See [Session AI usage](#session-ai-usage-task-30).
@@ -157,6 +177,7 @@ JobAgent splits the work:
 | T30-001 – T30-004 | Session metrics could target a stale page, and the fallback pricing file was ignored by Git | Rebind the metrics publisher with the page; un-ignore `data/model_pricing.json` | 🟢 Fixed |
 | T31-001 – T31-003 | Answers already in the store, and explicit "no" answers to single checkboxes, still reached the banner | One bounded second look on both fill paths; recognise negative single-checkbox answers | 🟢 Fixed |
 | T34-001, T34-002 | The Easy Apply form itself was mistaken for a pop-up and closed; close actions were logged as "X" | Recognise "Apply to …" dialogs as the form; log the control's `aria-label` | 🟢 Fixed |
+| T36-001 | A salary-range dropdown went to the human although a salary was stored | Pick the range that contains the stored salary + $10,000 | 🟢 Fixed (live check pending) |
 | BUG-131 | A long form ran out of walk steps on the Submit page | Always prefer an enabled Submit button; raise the step cap to 20 | 🔴 Open (fix in place, live check pending) |
 | BUG-133 | A salary of `120,000` was rejected as "Invalid input" | Retry a rejected formatted number as plain digits | 🔴 Open (fix in place, live check pending) |
 
@@ -231,6 +252,9 @@ START → ingest → browse → match → fill → await_submit → next_job →
   control. Derived store answers go in the derived cache. For an unresolved job-specific
   question, the model re-reads the current job description and selected resume once
   before prompting you. Both context attempts require evidence from the current sources.
+  The one exception is Task 35. A free-text motivation / fit question that still has
+  no grounded answer gets the LLM's best answer, limited to facts in your resume and
+  stored answers, rather than being left blank. It is recorded as `best answer` in the log.
 - **Resumes are read-only.** The agent never renames, edits, or overwrites them.
   The one exception is the intake folder, where a fully described resume is moved
   into the pool without changing its bytes.

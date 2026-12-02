@@ -35,3 +35,5 @@ Each task lives in its own file. This index links to them.
 - [Task 32 — Skip jobs from blacklisted companies](task_32.md) — ✅ Done
 - [Task 33 — Keep a complete crash log for every crash so it can be debugged later](task_33.md) — ✅ Done
 - [Task 34 — Dismiss diverting pop-ups and keep applying to the current job](task_34.md) — ✅ Done
+- [Task 35 — Always answer motivation / fit questions from the job description and stored answers (best answer, never blank)](task_35.md) — 🟡 In progress
+- [Task 36 — Pick the salary range option from the stored salary answer plus $10k](task_36.md) — 🟡 In progress

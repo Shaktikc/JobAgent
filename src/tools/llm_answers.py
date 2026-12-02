@@ -60,6 +60,8 @@ class QuestionDecision(BaseModel):
     job_specific: bool | None = None
     context_sources: list[str] = Field(default_factory=list)
     evidence: list[str] = Field(default_factory=list)
+    # Task 35: the answer is the LLM's best answer, not a grounded one.
+    best_answer: bool = False
 
     @property
     def context_source(self) -> str:
@@ -68,7 +70,7 @@ class QuestionDecision(BaseModel):
             return ""
         ordered = [
             source
-            for source in ("resume", "job_description")
+            for source in ("resume", "job_description", "answers")
             if source in self.context_sources
         ]
         return "+".join(ordered)

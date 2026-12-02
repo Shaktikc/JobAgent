@@ -12,13 +12,18 @@ from __future__ import annotations
 import re
 
 from src.state import JobAnswerContext
-from src.tools.job_context import job_source_text, resume_source_text, source_text
+from src.tools.job_context import (
+    answers_source_text,
+    job_source_text,
+    resume_source_text,
+    source_text,
+)
 from src.tools.job_context_answers.filters import is_choice_control, normalize_text
 from src.tools.llm_answers import QuestionDecision
 
 MAX_ANSWER_CHARS = 1200
 MAX_EVIDENCE_CHARS = 400
-_CONTEXT_SOURCES = ("resume", "job_description")
+_CONTEXT_SOURCES = ("resume", "job_description", "answers")
 _PLACEHOLDER_RE = re.compile(
     r"[\[{]\s*(company|role|employer|job|position|organi[sz]ation)\s*[\]}]", re.I
 )
@@ -85,7 +90,11 @@ def _source_has_evidence(context: JobAnswerContext, source: str, evidence: list[
 
 
 def _numbers_supported(answer: str, context: JobAnswerContext) -> bool:
-    supported = normalize_text(job_source_text(context) + " " + resume_source_text(context))
+    supported = normalize_text(
+        " ".join(
+            (job_source_text(context), resume_source_text(context), answers_source_text(context))
+        )
+    )
     for number in _NUMBER_RE.findall(answer):
         if not re.search(rf"(?<!\d){re.escape(number)}(?!\d)", supported):
             return False

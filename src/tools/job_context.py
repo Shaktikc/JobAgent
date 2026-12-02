@@ -147,12 +147,21 @@ def job_source_text(context: JobAnswerContext) -> str:
     )
 
 
+def answers_source_text(context: JobAnswerContext) -> str:
+    """Task 35: the selected stored answers used for evidence checks."""
+    return " ".join(
+        f"{question}: {answer}" for question, answer in context.stored_answers.items()
+    )
+
+
 def source_text(context: JobAnswerContext, source: str) -> str:
     """Return the text for a claimed context source (empty when unavailable)."""
     if source == "resume":
         return resume_source_text(context)
     if source == "job_description":
         return job_source_text(context)
+    if source == "answers":
+        return answers_source_text(context)
     return ""
 
 

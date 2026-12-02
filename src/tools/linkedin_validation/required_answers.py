@@ -52,6 +52,31 @@ class AnswerAttempts:
         if entry.automatic_attempted or self.chooser is None:
             return QuestionDecision(question=question)
         entry.automatic_attempted = True
+        decision = await self._grounded(entry, question, kind, options)
+        if fits_control(decision.answer, kind, options):
+            return decision
+        return await self._best_answer(entry, question, kind, options, decision)
+
+    async def _best_answer(self, entry, question, kind, options, decision):
+        """Task 35: the LLM's best answer before a motivation/fit question reaches Task 5."""
+        if not isinstance(self.chooser, ContextAwareAnswerChooser):
+            return decision
+        best = await self.chooser.best_answer(question, kind, options)
+        if best is None:
+            return decision  # out of scope: factual, choice control, or no context chooser
+        entry.best_answer_attempted = True
+        if best.decided and fits_control(best.answer, kind, options):
+            entry.best_answer_found = True
+            emit_step(self.notify, f"No grounded answer for {question!r}; wrote the best answer.")
+            return best
+        message = f"Best answer also missed {question!r}: {best.rationale}."
+        if self.human is not None:
+            self.human.notes = " ".join(filter(None, [self.human.notes, message]))
+        emit_step(self.notify, message)
+        return decision
+
+    async def _grounded(self, entry, question, kind, options):
+        """Task 12/31: the grounded first pass and its one second look."""
         emit_step(self.notify, f"Answering {question!r} from grounded sources...")
         decision = await self.chooser(question, kind, options)
         context_miss = decision.job_specific is True and not decision.decided
@@ -62,9 +87,9 @@ class AnswerAttempts:
         if not self.settings.session.ask_human or self.asker is None or entry.human_prompted:
             return decision
         if context_miss:
-            if not self.settings.llm.configured or not isinstance(
-                self.chooser, ContextAwareAnswerChooser
-            ):
+            # A ContextAwareAnswerChooser only exists when a job-context model is
+            # configured (general model, or the answers model as its fallback).
+            if not isinstance(self.chooser, ContextAwareAnswerChooser):
                 return decision
             reread = await self.chooser.retry_job_context(question, kind, options)
             if reread is None:

@@ -29,9 +29,22 @@ _NON_TEXT_TYPES = {
 
 _JOB_SPECIFIC_PATTERNS = (
     re.compile(
-        r"\bwhy\b.*\b(company|employer|organi[sz]ation|role|position|job|us|team|here)\b",
+        r"\bwhy\b.*\b(company|employer|organi[sz]ation|firm|role|position|job|us|team|here)\b",
         re.I,
     ),
+    # Task 35: motivation / alignment / values wording.
+    re.compile(r"\bmotivat(e|es|ed|ion|ions|ing)\b", re.I),
+    re.compile(r"\bwhy (did|do|would) you (apply|want to apply)\b", re.I),
+    re.compile(r"\bwhat (excites|inspires|draws) you\b", re.I),
+    re.compile(
+        r"\b(skills|experience|background|strengths)\b.*\b(align|fit|match|suit|relevant)\w*\b",
+        re.I,
+    ),
+    re.compile(r"\balign\w*\b.*\b(values|culture|mission|role|position|job)\b", re.I),
+    re.compile(
+        r"\b(our|company|firm|organi[sz]ation)('?s)? (core )?(values|culture|mission)\b", re.I
+    ),
+    re.compile(r"\binterest(s|ed)? (you )?in (this|the|our)\b", re.I),
     re.compile(r"\bwhat\b.*\battract(s|ed|ive)?\b.*\byou\b", re.I),
     re.compile(r"\bwhy do you want\b", re.I),
     re.compile(r"\bwhy are you interested\b", re.I),

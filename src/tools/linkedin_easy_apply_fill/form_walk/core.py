@@ -95,7 +95,8 @@ async def _task4_on_page(
     if chooser is None:
         # Task 10/12: prefer match-or-derive from the store, wrapped by the
         # job-context chooser when this fill has a current job context. With no
-        # model configured the builders return ``None``, so Task 5 still asks.
+        # model configured only Task 36's salary-range rule answers (no LLM);
+        # every other question is unknown, so Task 5 still asks.
         chooser = build_fill_chooser(settings, answers, context)
 
     asker = None

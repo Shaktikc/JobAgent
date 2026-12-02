@@ -11,13 +11,16 @@ _ANSWER_PREVIEW_CHARS = 160
 
 def describe_context_sources(sources: list[str]) -> str:
     """Human-readable context source for the Task 9 line."""
-    if "resume" in sources and "job_description" in sources:
-        return "the job description + your resume"
-    if "resume" in sources:
-        return "your resume"
-    if "job_description" in sources:
-        return "the job description"
-    return "the job context"
+    names = [
+        name
+        for source, name in (
+            ("job_description", "the job description"),
+            ("resume", "your resume"),
+            ("answers", "your stored answers"),
+        )
+        if source in sources
+    ]
+    return " + ".join(names) or "the job context"
 
 
 def emit_decision(status, shown: str, decision: QuestionDecision) -> None:
@@ -31,7 +34,8 @@ def emit_decision(status, shown: str, decision: QuestionDecision) -> None:
         )
         detail = f"{preview!r}"
         if decision.job_specific is True:
-            detail += f" (from {describe_context_sources(decision.context_sources)})"
+            kind = "best answer from" if decision.best_answer else "from"
+            detail += f" ({kind} {describe_context_sources(decision.context_sources)})"
         elif decision.source_summary:
             kind = "derived from" if decision.derived else "from"
             detail += f" ({kind} {decision.source_summary})"
@@ -61,6 +65,7 @@ def record_decision(record: FormField, decision: QuestionDecision) -> None:
     record.answer_source = decision.context_source
     record.job_specific = decision.job_specific is True
     record.context_evidence = list(decision.evidence)
+    record.best_answer = decision.best_answer
 
 
 __all__ = [

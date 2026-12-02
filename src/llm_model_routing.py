@@ -16,6 +16,17 @@ def resume_llm_settings(settings: Settings) -> LLMSettings:
     )
 
 
+def job_context_llm_settings(settings: Settings) -> LLMSettings:
+    """Task 12/35 job-context answers: the general model, else the answers model.
+
+    A ``.env`` that sets only the per-task models (no ``AUTOJOB_LLM_MODEL``) must
+    not silently switch the job-context path off.
+    """
+    if settings.llm.configured:
+        return settings.llm
+    return answer_llm_settings(settings)
+
+
 def answer_llm_settings(settings: Settings) -> LLMSettings:
     """Task 10 store-backed answers, including the select-only answer chooser."""
     return settings.llm.model_copy(

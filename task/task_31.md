@@ -39,6 +39,9 @@ at the answer store a second time.
 - Preserve Task 12's safety rule: a likely job-specific free-text question that
   the context chooser explicitly marks `job_specific` and cannot ground must not
   be retried against stale store entries. It still goes to the human.
+  **Exception (Task 35):** when that question is a free-text motivation / fit
+  question, one validated best-answer attempt runs after this second look and
+  before the human banner. See [Task 35](task_35.md).
 - Preserve Task 21 (required-only questions), Task 24 (bounded attempts),
   Task 25 (type conversion), and Task 26 (save only after the human finishes).
 - No change to submission behaviour. This task never clicks **Submit
@@ -145,6 +148,9 @@ at the answer store a second time.
     exact human answer still wins in `ContextAwareAnswerChooser`; a likely
     job-specific question that the context chooser cannot ground goes to the
     human rather than being retried against an old similar store entry.
+    **Exception (Task 35):** a free-text motivation / fit question first gets one
+    validated best answer (job description + resume + relevant stored answers)
+    and reaches the human only if that also fails.
 
 **Implementation notes**
 

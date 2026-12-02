@@ -70,15 +70,20 @@ async def test_second_context_read_fills_with_provenance(setup):
 async def test_failed_retry_prompts_once_without_store_fallback(setup, retry):
     attempts, create = setup
     attempts.asker.return_value = None
-    create.side_effect = [reply(), retry]
+    # Task 35: an unusable best answer (empty) still leaves the question for Task 5.
+    create.side_effect = [reply(), retry, reply()]
     for _ in range(2):
         decision = await attempts.choose(QUESTION, "textarea", [])
         assert not decision.decided
         await attempts.ask(QUESTION, {"type": "textarea"})
-    assert create.await_count == 2
+    assert create.await_count == 3
     attempts.asker.assert_awaited_once()
-    assert attempts.audit()[0].second_attempted and not attempts.audit()[0].second_attempt_found
+    audit = attempts.audit()[0]
+    assert audit.second_attempted and not audit.second_attempt_found
+    assert audit.best_answer_attempted and not audit.best_answer_found
     assert "First pass and second look missed" in attempts.human.notes
+    assert "Best answer also missed" in attempts.human.notes
+    assert "stale prose" not in str(create.await_args_list)
 
 
 async def test_deadline_cancels_stalled_context_retry(setup):
@@ -101,4 +106,6 @@ async def test_no_retry_after_success_or_without_banner(setup, enabled, first_an
     decision = await attempts.choose(QUESTION, "textarea", [])
     assert decision.decided == bool(first_answer)
     assert not attempts.audit()[0].second_attempted
-    create.assert_awaited_once()
+    # Task 35: without the banner, the miss still gets one best-answer attempt.
+    assert create.await_count == (1 if first_answer else 2)
+    assert attempts.audit()[0].best_answer_attempted == (not first_answer)

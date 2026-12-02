@@ -101,6 +101,9 @@ class JobAnswerContext(BaseModel):
     resume_path: str = ""
     resume_text: str = Field(default="", exclude=True, repr=False)
     resume_profile: dict = Field(default_factory=dict)
+    # Task 35: the applicant's own relevant answers from data/answers.json, used
+    # as a third prompt/evidence source. Never serialised or logged.
+    stored_answers: dict[str, str] = Field(default_factory=dict, exclude=True, repr=False)
     errors: list[str] = Field(default_factory=list)
 
     @property
@@ -279,7 +282,10 @@ class FormField(BaseModel):
     second_look: bool = False
     source_keys: list[str] = Field(default_factory=list)  # the stored keys used
     # Task 12: provenance for a job-specific answer grounded in the job context.
-    answer_source: str = ""  # "resume", "job_description", or "resume+job_description"
+    # "resume", "job_description", "answers" (Task 35), joined with "+".
+    answer_source: str = ""
     job_specific: bool = False
     context_evidence: list[str] = Field(default_factory=list)
+    # Task 35: True when no grounded answer existed and the LLM wrote its best answer.
+    best_answer: bool = False
     error: str = ""

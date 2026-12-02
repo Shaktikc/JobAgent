@@ -271,7 +271,9 @@ async def test_rejected_job_question_skips_old_store_before_banner(tmp_path, has
         assert unknown == [_QUESTION] and human.asked == 1 and human.timed_out == 1
         assert attempts.audit()[0].job_context_rejection
         assert attempts.audit()[0].second_attempted == has_sources
-        assert client.chat.completions.create.await_count == (2 if has_sources else 0)
+        # Task 35: with sources, an empty best answer is the third call before the banner.
+        assert client.chat.completions.create.await_count == (3 if has_sources else 0)
+        assert attempts.audit()[0].best_answer_found is False
         assert json.loads(await page.evaluate(_READ_STATE_JS))["q1"] == ""
     finally:
         await browser.kill()

@@ -41,6 +41,7 @@ stable — link to `BUG-NNN` from commits, PRs, or task notes.
 | [`task_23_bugs.md`](task_23_bugs.md) | Independent task models and required-label issues exposed by live verification |
 | [`self_healing_skill_bugs.md`](self_healing_skill_bugs.md) | Repair skill location and attachment |
 | [`self_healing_bugs.md`](self_healing_bugs.md) | Self-healing loop: auto-captured Easy Apply crashes, recovery, same-job resume |
+| [`task_36_bugs.md`](task_36_bugs.md) | Salary-range choice questions answered from the stored salary + $10k |
 | [`general_bugs.md`](general_bugs.md) | Browser session, profile/CDP, CLI, cleanup, build, security, tests |
 
 > Task 7 (pagination) and Task 8 (await submit / next job) have no distinct root
@@ -243,3 +244,9 @@ this index.
 | BUG-132 | [Task 4](task_4_bugs.md) | Cut-off Next click hit the dialog edge → "Save this application?" blocked the form | 🟢 Fixed | Uncommitted |
 
 | BUG-133 | [Task 4](task_4_bugs.md) | Salary "120,000" rejected as "Invalid input" on OFX; now re-entered as "120000" | 🔴 Open (live check pending) | Uncommitted |
+
+| T12-003 | [Task 12](task_12_bugs.md) | Motivation / values question ("What motivated you to apply to KordaMentha…") not recognised; went to the human (fixed by Task 35) | 🟢 Fixed | Uncommitted |
+
+| T12-004 | [Task 12](task_12_bugs.md) | Job-context answers silently off when `AUTOJOB_LLM_MODEL` is unset (only per-task models in `.env`) | 🟢 Fixed | Uncommitted |
+
+| T36-001 | [Task 36](task_36_bugs.md) | Salary-range dropdown (KordaMentha) went to the human although a salary was stored | 🟢 Fixed (live check pending) | Uncommitted |

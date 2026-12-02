@@ -1,0 +1,9 @@
+# Task 36 bugs
+
+## T36-001 — Salary-range dropdown went to the human although a salary was stored
+
+- **Symptom** On 2026-12-01 the KordaMentha Easy Apply step ("Manager - Data Analytics and AI") asked the required `<select>` "What are your salary expectations (inclusive of superannuation) for this role:*" with the options `$50,000 - $60,000` … `$175,000+`. The agent showed "JobAgent does not know this answer" and waited for the human. `data/answers.json` already held `"what base salary would you accept for this role": "120,000"`. The skip record in `data/invalid_input_skips.json` (2026-12-01T01:44:25Z, job 4493487500) shows the automatic attempt and the Task 31 second look both missed before the human was prompted.
+- **Root cause** The stored answer is a single figure (`120,000`). Every automatic path, from the exact match to the Task 10 store chooser and the Task 31 second look, can only copy or derive a stored answer that matches one of the control's options. None of them maps a number onto a range option such as `$120,000 - $140,000`, so the question fell through to Task 5.
+- **Fix** (Task 36) New deterministic module `src/tools/salary_range_choice.py`. For a salary question whose options parse as salary ranges, it takes the stored salary figure (exact entry first, then a stored salary *expectation*, never the current salary or an hourly rate), adds $10,000, and picks the range that contains the target. A shared boundary picks the higher range, and a target outside or between ranges picks the nearest range. It runs first in `ContextAwareAnswerChooser` and, through `SalaryRangeChooser`, also when no job-context chooser or no LLM is configured. It makes no LLM call and writes nothing to the stores.
+- **Status** 🟢 Fixed (live check pending)
+- **Evidence** `src/tools/salary_range_choice.py`, `src/tools/job_context_answers/chooser.py`; `tests/unit/test_task36_salary_range.py`; `scripts/verify_task36_linkedin.py`. Commit: uncommitted.

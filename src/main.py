@@ -245,14 +245,20 @@ def _recursion_limit(settings) -> int:
 
 def _log_models(settings) -> None:
     """Print resolved general, Task 3/10, and repair models (Tasks 14/23)."""
-    from src.llm_model_routing import answer_llm_settings, resume_llm_settings
+    from src.llm_model_routing import (
+        answer_llm_settings,
+        job_context_llm_settings,
+        resume_llm_settings,
+    )
 
     general = settings.llm.model or "(not configured)"
     resume = resume_llm_settings(settings).model or "(not configured)"
     answers = answer_llm_settings(settings).model or "(not configured)"
+    job_context = job_context_llm_settings(settings).model or "(not configured)"
     repair = settings.self_healing.repair_model
     print(
-        f"models      : general={general} task3={resume} task10={answers} self-healing={repair} "
+        f"models      : general={general} task3={resume} task10={answers} "
+        f"task12/35={job_context} self-healing={repair} "
         f"opencode={resolve_repair_model(repair)}"
     )
 

@@ -59,6 +59,7 @@ def _decision_line(field: FormField) -> str:
         return (
             f"{field.question!r}->{field.value!r} "
             f"(job-specific, {'second look, ' if field.second_look else ''}"
+            f"{'best answer, ' if field.best_answer else ''}"
             f"source={field.answer_source}, evidence={evidence!r}; "
             f"{field.rationale or 'no rationale'})"
         )

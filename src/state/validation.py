@@ -17,6 +17,9 @@ class RequiredAnswerAttempt(BaseModel):
     second_attempted: bool = False
     second_attempt_found: bool = False
     job_context_rejection: str | None = None
+    # Task 35: the best-answer fallback for a motivation / fit question.
+    best_answer_attempted: bool = False
+    best_answer_found: bool = False
     human_prompted: bool = False
     failure: str = ""
 
